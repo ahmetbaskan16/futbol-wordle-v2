@@ -6,9 +6,6 @@ import { GameOverModal } from '@/components/GameOverModal';
 import { StatsModal } from '@/components/StatsModal';
 import { WinAnimation } from '@/components/WinAnimation';
 import { Button } from '@/components/ui/button';
-import { Loader2 } from 'lucide-react';
-import { trpc } from '@/lib/trpc';
-import { useAuth } from '@/_core/hooks/useAuth';
 import {
   CLUBS,
   ATTEMPTS,
@@ -16,8 +13,6 @@ import {
   getLettersOnly,
   selectRandomClub,
   checkGuess,
-  isFenerbahce,
-  isGalatasaray,
 } from '@shared/gameLogic';
 
 interface LocalStats {
@@ -29,14 +24,7 @@ interface LocalStats {
   totalScore: number;
 }
 
-interface LeaderboardEntry {
-  username: string;
-  totalScore: number;
-  id?: number;
-}
-
 export default function Game() {
-  const { user, isAuthenticated, loading: authLoading } = useAuth();
   const [username, setUsername] = useState('');
   const [showUsernameModal, setShowUsernameModal] = useState(false);
   const [showGameOverModal, setShowGameOverModal] = useState(false);
@@ -64,12 +52,6 @@ export default function Game() {
     bestRuns: [],
     totalScore: 0,
   });
-  const [leaderboard, setLeaderboard] = useState<LeaderboardEntry[]>([]);
-  const [isLoadingLeaderboard, setIsLoadingLeaderboard] = useState(false);
-
-  // tRPC mutations
-  const submitResultMutation = trpc.game.submitResult.useMutation();
-  const getLeaderboardQuery = trpc.game.getLeaderboard.useQuery({ limit: 100 });
 
   // localStorage'dan verileri yükle
   useEffect(() => {
@@ -78,7 +60,7 @@ export default function Game() {
 
     if (savedUsername) {
       setUsername(savedUsername);
-    } else if (isAuthenticated && !authLoading) {
+    } else {
       setShowUsernameModal(true);
     }
 
@@ -89,7 +71,7 @@ export default function Game() {
         console.error('Failed to parse stats:', e);
       }
     }
-  }, [isAuthenticated, authLoading]);
+  }, []);
 
   // Oyunu başlat
   useEffect(() => {
@@ -215,18 +197,6 @@ export default function Game() {
       newStats.bestRuns = newStats.bestRuns.slice(0, 10);
 
       saveStats(newStats);
-
-      // Skoru veritabanına kaydet
-      if (user) {
-        submitResultMutation.mutate({
-          username,
-          club: targetClub,
-          guesses: currentRow + 1,
-          won: true,
-          timeTaken,
-        });
-      }
-
       setTimeout(() => setShowGameOverModal(true), 500);
     } else if (currentRow === ATTEMPTS - 1) {
       // Kaybetmiş
@@ -238,18 +208,6 @@ export default function Game() {
       newStats.streak = 0;
 
       saveStats(newStats);
-
-      // Kaybedişi veritabanına kaydet
-      if (user) {
-        submitResultMutation.mutate({
-          username,
-          club: targetClub,
-          guesses: ATTEMPTS,
-          won: false,
-          timeTaken,
-        });
-      }
-
       setTimeout(() => setShowGameOverModal(true), 500);
     } else {
       // Devam et
@@ -275,46 +233,7 @@ export default function Game() {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [handleKeyPress]);
 
-  // Liderlik tablosunu yükle
-  useEffect(() => {
-    if (showStatsModal && leaderboard.length === 0) {
-      setIsLoadingLeaderboard(true);
-      getLeaderboardQuery.refetch().then((result) => {
-        if (result.data) {
-          setLeaderboard(
-            result.data.map((entry: any) => ({
-              username: entry.username,
-              totalScore: entry.totalScore,
-              id: entry.id,
-            }))
-          );
-        }
-        setIsLoadingLeaderboard(false);
-      });
-    }
-  }, [showStatsModal]);
 
-  if (authLoading) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-gray-900">
-        <Loader2 className="animate-spin w-8 h-8 text-white" />
-      </div>
-    );
-  }
-
-  if (!isAuthenticated) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-gray-900">
-        <div className="text-center">
-          <h1 className="text-4xl font-bold mb-4 text-white">Football Wordle</h1>
-          <p className="text-gray-400 mb-6">Oyun oynamak için giriş yapmalısın</p>
-          <Button onClick={() => window.location.href = '/login'}>
-            GİRİŞ YAP
-          </Button>
-        </div>
-      </div>
-    );
-  }
 
   return (
     <div className="min-h-screen bg-gradient-to-b from-gray-900 to-black text-white p-4">
@@ -395,9 +314,9 @@ export default function Game() {
         isOpen={showStatsModal}
         onClose={() => setShowStatsModal(false)}
         localStats={localStats}
-        leaderboard={leaderboard}
+        leaderboard={[]}
         currentUsername={username}
-        isLoading={isLoadingLeaderboard}
+        isLoading={false}
       />
     </div>
   );
